@@ -1,0 +1,38 @@
+{
+  "project_info": {
+    "project_number": "448534768360",
+    "project_id": "hygiene-hero-f6b84",
+    "storage_bucket": "hygiene-hero-f6b84.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:448534768360:android:bd5c4da60d1cbfffa6f75d",
+        "android_client_info": {
+          "package_name": "com.example.hygiene_hero"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD34ZRz3yWcVfI4OAazb7AjZF6FHCDyuic"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
+
+
+
+
+
+
+
+
+

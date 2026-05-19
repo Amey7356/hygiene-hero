@@ -82,8 +82,8 @@ class _PrimaryButtonState extends State<PrimaryButton>
           child: ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
               minimumSize: Size.fromHeight(AppDimens.minTouchTarget + 4), // 52dp
-              padding: const EdgeInsets.symmetric(
-                horizontal: 24,
+              padding: EdgeInsets.symmetric(
+                horizontal: MediaQuery.of(context).size.width > 360 ? 24 : 16,
                 vertical: 16,
               ),
             ),

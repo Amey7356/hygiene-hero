@@ -8,13 +8,17 @@ import 'screens/home_screen.dart';
 import 'screens/landing_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/admin_dashboard_screen.dart';
+import 'screens/citizen_shell_screen.dart';
 import 'screens/driver_dashboard_screen.dart';
 import 'screens/map_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/report_garbage_screen.dart';
 import 'screens/special_pickup_screen.dart';
+import 'screens/splash_screen.dart';
 import 'screens/track_requests_screen.dart';
 import 'screens/contact_screen.dart';
+import 'screens/privacy_policy_screen.dart';
+import 'screens/terms_screen.dart';
 import 'services/firebase_service.dart';
 
 class HygieneHeroApp extends StatelessWidget {
@@ -45,12 +49,13 @@ class HygieneHeroApp extends StatelessWidget {
         supportedLocales: const [
           Locale('en'),
         ],
-        home: const _RouterGate(),
+        home: const _AppLoader(),
         routes: {
           LandingScreen.routeName: (_) => const LandingScreen(),
           LoginScreen.routeName: (_) => const LoginScreen(),
           RegisterScreen.routeName: (_) => const RegisterScreen(),
           HomeScreen.routeName: (_) => const HomeScreen(),
+          CitizenShellScreen.routeName: (_) => const CitizenShellScreen(),
           AdminDashboardScreen.routeName: (_) => const AdminDashboardScreen(),
           DriverDashboardScreen.routeName: (_) => const DriverDashboardScreen(),
           MapScreen.routeName: (_) => const MapScreen(),
@@ -58,6 +63,8 @@ class HygieneHeroApp extends StatelessWidget {
           SpecialPickupScreen.routeName: (_) => const SpecialPickupScreen(),
           TrackRequestsScreen.routeName: (_) => const TrackRequestsScreen(),
           ContactScreen.routeName: (_) => const ContactScreen(),
+          PrivacyPolicyScreen.routeName: (_) => const PrivacyPolicyScreen(),
+          TermsScreen.routeName: (_) => const TermsScreen(),
         },
       ),
     );
@@ -77,19 +84,32 @@ class _RouterGate extends StatelessWidget {
       return const LandingScreen();
     }
 
-    // If user exists, fetch role and route accordingly
+    // If user exists, fetch role and route accordingly (with timeout so we never stick on loading)
     return FutureBuilder<String?>(
-      future: FirebaseService.instance.getUserRole(),
+      future: FirebaseService.instance.getUserRole().timeout(
+        const Duration(seconds: 10),
+        onTimeout: () {
+          debugPrint('getUserRole timed out; routing as citizen.');
+          return null;
+        },
+      ),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
             body: Center(
-              child: CircularProgressIndicator(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 16),
+                  Text('Loading your dashboard...'),
+                ],
+              ),
             ),
           );
         }
 
-        final role = snapshot.data;
+        final role = snapshot.hasError ? null : snapshot.data;
 
         if (role == 'admin') {
           return const AdminDashboardScreen();
@@ -100,8 +120,7 @@ class _RouterGate extends StatelessWidget {
         }
 
         if (role == 'citizen' || role == null) {
-          // Default to citizen experience when role is missing.
-          return const HomeScreen();
+          return const CitizenShellScreen();
         }
 
         // Invalid role - show error with sign-out
@@ -119,6 +138,7 @@ class _RouterGate extends StatelessWidget {
                   const SizedBox(height: 16),
                   ElevatedButton.icon(
                     onPressed: () async {
+                      FirebaseService.instance.clearCachedRole();
                       await FirebaseAuth.instance.signOut();
                     },
                     icon: const Icon(Icons.logout_rounded),
@@ -134,15 +154,36 @@ class _RouterGate extends StatelessWidget {
   }
 }
 
-/// Simple indirection widget so that _RouterGate does not need to import
-/// the full driver dashboard implementation.
+class _AppLoader extends StatefulWidget {
+  const _AppLoader();
+
+  @override
+  State<_AppLoader> createState() => _AppLoaderState();
+}
+
+class _AppLoaderState extends State<_AppLoader> {
+  bool _showApp = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 2200), () {
+      if (mounted) setState(() => _showApp = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_showApp) return const SplashScreen();
+    return const _RouterGate();
+  }
+}
+
 class _DriverDashboardGate extends StatelessWidget {
   const _DriverDashboardGate();
 
   @override
   Widget build(BuildContext context) {
-    // The real implementation lives in driver_dashboard_screen.dart
     return const DriverDashboardScreen();
   }
 }
-

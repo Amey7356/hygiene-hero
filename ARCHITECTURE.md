@@ -4,6 +4,56 @@ This document describes the high-level architecture of the **Hygiene Hero** Flut
 
 ---
 
+## Quick architecture diagram
+
+One-page view: entry, auth, role-based shells, and Firebase.
+
+```mermaid
+flowchart TB
+  subgraph App["Hygiene Hero App"]
+    Main[main.dart]
+    Splash[SplashScreen]
+    Gate[RouterGate\nAuth + getUserRole]
+    
+    Main --> Splash
+    Splash --> Gate
+    
+    Gate -->|not signed in| Landing[LandingScreen\nLogin / Register / Guest]
+    Gate -->|citizen| Citizen[CitizenShellScreen]
+    Gate -->|driver| Driver[DriverDashboardScreen]
+    Gate -->|admin| Admin[AdminDashboardScreen]
+    
+    Citizen --> Home[Home]
+    Citizen --> Map[Map]
+    Citizen --> Track[Track Requests]
+    Citizen --> Contact[Contact]
+    
+    Home --> Report[Report Garbage]
+    Home --> Special[Special Pickup]
+  end
+  
+  subgraph Firebase["Firebase"]
+    Auth[Authentication]
+    Firestore[(Firestore\nusers, reports,\nspecial_requests,\ndrivers/location)]
+    Storage[(Storage\nreport_images,\nspecial_request_images)]
+  end
+  
+  Landing --> Auth
+  Citizen --> Firestore
+  Driver --> Firestore
+  Admin --> Firestore
+  Report --> Storage
+  Report --> Firestore
+  Special --> Storage
+  Special --> Firestore
+```
+
+- **Entry:** `main.dart` → splash → `RouterGate` (auth + role from Firestore).
+- **Roles:** Citizen (shell: Home, Map, Track, Contact), Driver (assigned tasks, map, mark complete), Admin (users, reports, special requests, drivers, map).
+- **Data:** Auth for login; Firestore for users, reports, special_requests, driver location; Storage for report/special-request images.
+
+---
+
 ## 1. Layered Architecture
 
 The app follows a simple, layered architecture:
@@ -240,6 +290,8 @@ You can turn this file into a PDF in several ways:
   - Copy the contents of `ARCHITECTURE.md` into any reliable “Markdown to PDF” online converter and download the resulting PDF.
 
 The Mermaid diagrams can be rendered by Markdown preview tools that support Mermaid. If a tool does not support Mermaid, you can still export the text as PDF or replace diagrams with exported PNGs from a Mermaid editor.
+
+
 
 
 

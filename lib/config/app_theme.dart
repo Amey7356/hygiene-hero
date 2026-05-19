@@ -6,160 +6,88 @@ import 'app_sizes.dart';
 
 ThemeData buildAppTheme() {
   final base = ThemeData.light(useMaterial3: true);
-  final textTheme = GoogleFonts.mulishTextTheme(base.textTheme);
-
+  
   return base.copyWith(
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: AppColors.primaryGreen,
+      primary: AppColors.primaryGreen,
+      secondary: AppColors.accentBlue,
+      surface: AppColors.surface,
+      background: AppColors.background,
+      error: AppColors.error,
+    ),
     scaffoldBackgroundColor: AppColors.background,
-    textTheme: textTheme.copyWith(
-      // Typography scale for better readability
-      headlineLarge: textTheme.headlineLarge?.copyWith(
+    
+    textTheme: GoogleFonts.plusJakartaSansTextTheme(base.textTheme).copyWith(
+      displayLarge: GoogleFonts.plusJakartaSans(
         fontWeight: FontWeight.w800,
+        color: AppColors.textPrimary,
+        letterSpacing: -1.0,
+      ),
+      headlineMedium: GoogleFonts.plusJakartaSans(
+        fontWeight: FontWeight.w800,
+        color: AppColors.textPrimary,
         letterSpacing: -0.5,
       ),
-      headlineMedium: textTheme.headlineMedium?.copyWith(
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.3,
-      ),
-      headlineSmall: textTheme.headlineSmall?.copyWith(
-        fontWeight: FontWeight.w700,
-      ),
-      titleLarge: textTheme.titleLarge?.copyWith(
-        fontWeight: FontWeight.w700,
-      ),
-      titleMedium: textTheme.titleMedium?.copyWith(
-        fontWeight: FontWeight.w600,
-      ),
-      bodyLarge: textTheme.bodyLarge?.copyWith(
-        fontWeight: FontWeight.w400,
-      ),
-      bodyMedium: textTheme.bodyMedium?.copyWith(
-        fontWeight: FontWeight.w400,
-      ),
-      bodySmall: textTheme.bodySmall?.copyWith(
-        fontWeight: FontWeight.w400,
-      ),
-      labelLarge: textTheme.labelLarge?.copyWith(
-        fontWeight: FontWeight.w600,
-      ),
-    ),
-    colorScheme: base.colorScheme.copyWith(
-      primary: AppColors.primaryGreen,
-      secondary: AppColors.primaryBlue,
-      tertiary: AppColors.accentYellow,
-      surface: AppColors.surface,
-      onPrimary: Colors.white,
-      onSurface: AppColors.textPrimary,
-    ),
-    appBarTheme: AppBarTheme(
-      backgroundColor: Colors.white,
-      elevation: 0,
-      shadowColor: AppColors.primaryGreen.withOpacity(0.15),
-      centerTitle: false,
-      surfaceTintColor: Colors.transparent,
-      foregroundColor: AppColors.textPrimary,
-      titleTextStyle: textTheme.titleLarge?.copyWith(
+      titleLarge: GoogleFonts.plusJakartaSans(
         fontWeight: FontWeight.w700,
         color: AppColors.textPrimary,
-        fontSize: 20,
       ),
-      // Note: Gradient app bar effect should be implemented in individual AppBar widgets
-      // using FlexibleSpaceBar if needed, as flexibleSpace is not a property of AppBarTheme
+      bodyLarge: GoogleFonts.plusJakartaSans(
+        color: AppColors.textPrimary,
+        height: 1.5,
+      ),
     ),
+    
     cardTheme: CardThemeData(
-      color: Colors.white,
-      elevation: 3,
-      shadowColor: AppColors.primaryGreen.withOpacity(0.15),
-      margin: const EdgeInsets.all(AppSpacing.lg),
+      color: AppColors.cardBackground,
+      elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.xl),
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: AppColors.textMuted.withOpacity(0.1), width: 1),
       ),
-      surfaceTintColor: Colors.transparent,
     ),
+    
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: AppColors.textMuted.withOpacity(0.2)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: AppColors.textMuted.withOpacity(0.2)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: AppColors.primaryGreen, width: 2),
+      ),
+      labelStyle: const TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+    ),
+    
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
         backgroundColor: AppColors.primaryGreen,
         foregroundColor: Colors.white,
-        elevation: 2,
-        shadowColor: AppColors.primaryGreen.withOpacity(0.3),
-        minimumSize: const Size.fromHeight(52),
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl, vertical: AppSpacing.lg),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-        ),
-        textStyle: textTheme.labelLarge?.copyWith(
-          fontWeight: FontWeight.w600,
-          fontSize: 16,
-        ),
+        elevation: 0,
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
       ),
     ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        backgroundColor: AppColors.primaryBlue,
-        foregroundColor: Colors.white,
-        minimumSize: const Size.fromHeight(48),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-        ),
-        textStyle: textTheme.labelLarge?.copyWith(
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    ),
-    snackBarTheme: SnackBarThemeData(
-      backgroundColor: AppColors.primaryBlue,
-      contentTextStyle: textTheme.bodyMedium?.copyWith(color: Colors.white),
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-    ),
-    dialogTheme: DialogThemeData(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-      ),
-      backgroundColor: Colors.white,
-      titleTextStyle: textTheme.titleLarge?.copyWith(
-        fontWeight: FontWeight.w700,
+    
+    appBarTheme: const AppBarTheme(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      centerTitle: false,
+      iconTheme: IconThemeData(color: AppColors.textPrimary),
+      titleTextStyle: TextStyle(
         color: AppColors.textPrimary,
+        fontSize: 20,
+        fontWeight: FontWeight.w800,
       ),
-      contentTextStyle: textTheme.bodyMedium?.copyWith(
-        color: AppColors.textSecondary,
-      ),
-    ),
-    inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
-        vertical: AppSpacing.lg,
-      ),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        borderSide: const BorderSide(color: AppColors.borderLight, width: 1.5),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        borderSide: const BorderSide(color: AppColors.borderLight, width: 1.5),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        borderSide: const BorderSide(
-          color: AppColors.primaryGreen,
-          width: 2,
-        ),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        borderSide: const BorderSide(color: AppColors.error, width: 1.5),
-      ),
-    ),
-    bottomNavigationBarTheme: base.bottomNavigationBarTheme.copyWith(
-      backgroundColor: Colors.white,
-      selectedItemColor: AppColors.primaryGreen,
-      unselectedItemColor: AppColors.textMuted,
-      showUnselectedLabels: true,
-      type: BottomNavigationBarType.fixed,
     ),
   );
 }
-

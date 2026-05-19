@@ -1,12 +1,16 @@
+import 'dart:io';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../firebase_options.dart';
 import '../models/report_model.dart';
 import '../models/user_model.dart';
+import '../models/shift_model.dart';
 
 class FirebaseService {
   FirebaseService._();
@@ -16,27 +20,19 @@ class FirebaseService {
   static bool _initialized = false;
   static bool get isInitialized => _initialized;
 
-  /// Simple in-memory cache for the current user's role to avoid
-  /// repeated Firestore lookups during a session.
   String? _cachedRole;
+  String? _cachedRoleUid;
 
   static Future<void> initialize() async {
     if (_initialized) return;
     try {
-      // Use firebase_options.dart if available (created via flutterfire configure or manually)
-      // If the file doesn't exist, this will cause a compile error - that's intentional
-      // to guide users to set up Firebase properly
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
       );
       _initialized = true;
       debugPrint('Firebase initialized successfully');
     } catch (e) {
-      // If Firebase isn't configured, we'll still allow the app to run
-      // but auth features won't work. This is useful for development.
       debugPrint('Firebase initialization failed: $e');
-      debugPrint('App will continue in demo mode. Authentication features will not work.');
-      debugPrint('To enable Firebase: See SETUP_INSTRUCTIONS.md for manual setup or run "flutterfire configure"');
       _initialized = false;
     }
   }
@@ -45,7 +41,6 @@ class FirebaseService {
     try {
       return FirebaseAuth.instance;
     } catch (e) {
-      debugPrint('FirebaseAuth not available: $e');
       return null;
     }
   }
@@ -54,37 +49,52 @@ class FirebaseService {
     try {
       return FirebaseFirestore.instance;
     } catch (e) {
-      debugPrint('Firestore not available: $e');
       return null;
     }
   }
 
-  User? get currentUser {
+  FirebaseStorage? get _storage {
     try {
-      return _auth?.currentUser;
+      return FirebaseStorage.instance;
     } catch (e) {
-      debugPrint('Error getting current user: $e');
       return null;
     }
   }
 
-  Stream<User?> authStateChanges() {
+  Future<String?> uploadImageAndGetUrl({
+    required String localPath,
+    required String storageFolder,
+  }) async {
+    final storage = _storage;
+    final uid = currentUser?.uid;
+    if (storage == null || uid == null || !_initialized) return null;
+
+    final file = File(localPath);
+    if (!await file.exists()) return null;
+
+    final ext = localPath.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
+    final ref = storage.ref().child(
+          '$storageFolder/$uid/${DateTime.now().millisecondsSinceEpoch}.$ext',
+        );
+
     try {
-      return _auth?.authStateChanges() ?? Stream.value(null);
+      await ref.putFile(file);
+      return await ref.getDownloadURL();
     } catch (e) {
-      debugPrint('Error getting auth state changes: $e');
-      return Stream.value(null);
+      return null;
     }
   }
+
+  User? get currentUser => _auth?.currentUser;
+
+  Stream<User?> authStateChanges() => _auth?.authStateChanges() ?? Stream.value(null);
 
   Future<UserCredential> signInWithEmail({
     required String email,
     required String password,
   }) async {
     final auth = _auth;
-    if (auth == null || !_initialized) {
-      throw _FirebaseNotConfiguredException();
-    }
+    if (auth == null || !_initialized) throw _FirebaseNotConfiguredException();
     return auth.signInWithEmailAndPassword(email: email, password: password);
   }
 
@@ -97,16 +107,13 @@ class FirebaseService {
     String role = 'citizen',
   }) async {
     final auth = _auth;
-    if (auth == null || !_initialized) {
-      throw _FirebaseNotConfiguredException();
-    }
+    if (auth == null || !_initialized) throw _FirebaseNotConfiguredException();
     final credential = await auth.createUserWithEmailAndPassword(
       email: email,
       password: password,
     );
 
     await credential.user?.updateDisplayName(displayName);
-
     await saveUserProfile(
       uid: credential.user!.uid,
       name: displayName,
@@ -129,9 +136,7 @@ class FirebaseService {
     bool isActive = true,
   }) async {
     final firestore = _firestore;
-    if (firestore == null || !_initialized) {
-      throw _FirebaseNotConfiguredException();
-    }
+    if (firestore == null || !_initialized) throw _FirebaseNotConfiguredException();
     final payload = {
       'name': name,
       'email': email,
@@ -146,21 +151,13 @@ class FirebaseService {
       payload['homeLocation'] = GeoPoint(homeLocation.latitude, homeLocation.longitude);
     }
 
-    await firestore.collection('users').doc(uid).set(
-          payload,
-          SetOptions(merge: true),
-        );
+    await firestore.collection('users').doc(uid).set(payload, SetOptions(merge: true));
   }
 
   Future<void> saveHomeLocation(LatLng homeLocation) async {
-    final firestore = _firestore;
-    if (firestore == null || !_initialized) {
-      throw _FirebaseNotConfiguredException();
-    }
     final uid = currentUser?.uid;
     if (uid == null) return;
-
-    await firestore.collection('users').doc(uid).set(
+    await _firestore?.collection('users').doc(uid).set(
       {
         'homeLocation': GeoPoint(homeLocation.latitude, homeLocation.longitude),
         'homeLocationUpdatedAt': FieldValue.serverTimestamp(),
@@ -169,47 +166,55 @@ class FirebaseService {
     );
   }
 
-  /// Returns the role for the currently logged-in user, or null if missing.
   Future<String?> getUserRole() async {
     final firestore = _firestore;
-    if (firestore == null || !_initialized) {
-      throw _FirebaseNotConfiguredException();
-    }
-    if (_cachedRole != null) return _cachedRole;
-
+    if (firestore == null || !_initialized) return null;
     final uid = currentUser?.uid;
     if (uid == null) return null;
+    if (_cachedRole != null && _cachedRoleUid == uid) return _cachedRole;
 
-    final doc = await firestore.collection('users').doc(uid).get();
-    final data = doc.data();
-    final role = data?['role'] as String?;
-    _cachedRole = role;
-    return role;
-  }
-
-  /// Updates a user's role. Intended to be used from the admin dashboard.
-  Future<void> updateUserRole({
-    required String userId,
-    required String role,
-  }) async {
-    final firestore = _firestore;
-    if (firestore == null || !_initialized) {
-      throw _FirebaseNotConfiguredException();
-    }
-    await firestore.collection('users').doc(userId).set(
-      {
-        'role': role,
-        'updatedAt': FieldValue.serverTimestamp(),
-      },
-      SetOptions(merge: true),
-    );
-    if (currentUser?.uid == userId) {
+    try {
+      final doc = await firestore.collection('users').doc(uid).get();
+      if (!doc.exists) {
+        await ensureUserProfileIfMissing(role: 'citizen');
+        return 'citizen';
+      }
+      final role = doc.data()?['role'] as String?;
       _cachedRole = role;
+      _cachedRoleUid = uid;
+      return role;
+    } catch (e) {
+      return null;
     }
   }
 
-  /// Creates a new user with the provided role.
-  /// Used by admins to create driver/admin accounts.
+  void clearCachedRole() {
+    _cachedRole = null;
+    _cachedRoleUid = null;
+  }
+
+  Future<void> ensureUserProfileIfMissing({required String role}) async {
+    final user = currentUser;
+    if (user == null || !_initialized) return;
+    final doc = await _firestore?.collection('users').doc(user.uid).get();
+    if (doc?.exists == true) return;
+
+    await _firestore?.collection('users').doc(user.uid).set({
+      'name': user.displayName ?? 'User',
+      'email': user.email ?? '',
+      'role': role,
+      'isActive': true,
+      'createdAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> updateUserRole({required String userId, required String role}) async {
+    await _firestore?.collection('users').doc(userId).update({
+      'role': role,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
   Future<UserCredential> createUserWithRole({
     required String email,
     required String password,
@@ -217,40 +222,38 @@ class FirebaseService {
     required String phone,
     required String role,
   }) async {
-    final credential = await registerWithEmail(
+    return registerWithEmail(
       email: email,
       password: password,
       displayName: displayName,
       phone: phone,
-      homeLocation: null,
       role: role,
     );
-    return credential;
+  }
+
+  Future<void> updateDriverLocation(LatLng position) async {
+    final uid = currentUser?.uid;
+    if (uid == null) return;
+    await _firestore?.collection('drivers').doc(uid).collection('location').doc('current').set({
+      'position': GeoPoint(position.latitude, position.longitude),
+      'updatedAt': FieldValue.serverTimestamp(),
+      'driverName': currentUser?.displayName ?? 'Driver',
+    });
   }
 
   Stream<List<TruckLocation>> truckLocationsStream() {
-    final firestore = _firestore;
-    if (firestore == null) {
-      return Stream.value([]);
-    }
-    return firestore.collectionGroup('location').snapshots().map(
-      (snapshot) {
-        return snapshot.docs.map(
-          (doc) {
-            final data = doc.data();
-            final parentId = doc.reference.parent.parent?.id ?? 'unknown';
-            final geoPoint = data['position'] as GeoPoint?;
+    return _firestore?.collectionGroup('location').snapshots().map((snapshot) {
+          return snapshot.docs.map((doc) {
+            final geo = doc.data()['position'] as GeoPoint?;
             return TruckLocation(
-              truckId: parentId,
-              position: geoPoint != null
-                  ? LatLng(geoPoint.latitude, geoPoint.longitude)
-                  : null,
-              updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+              truckId: doc.reference.parent.parent?.id ?? 'unknown',
+              position: geo != null ? LatLng(geo.latitude, geo.longitude) : null,
+              updatedAt: (doc.data()['updatedAt'] as Timestamp?)?.toDate(),
+              driverName: doc.data()['driverName'] as String?,
             );
-          },
-        ).toList();
-      },
-    );
+          }).toList();
+        }) ??
+        Stream.value([]);
   }
 
   Future<void> submitGarbageReport({
@@ -259,68 +262,36 @@ class FirebaseService {
     String? category,
     String? description,
   }) async {
-    final firestore = _firestore;
-    if (firestore == null || !_initialized) {
-      throw _FirebaseNotConfiguredException();
-    }
     final uid = currentUser?.uid;
-    if (uid == null) {
-      throw Exception('User must be logged in to submit reports');
-    }
-
-    // Create report document
-    final reportData = {
+    if (uid == null) return;
+    String? imageUrl = await uploadImageAndGetUrl(localPath: imagePath, storageFolder: 'reports');
+    await _firestore?.collection('reports').add({
       'userId': uid,
-      'assignedDriverId': null,
       'location': GeoPoint(location.latitude, location.longitude),
       'category': category,
       'description': description,
       'status': ReportStatus.pending,
+      'imagePath': imageUrl ?? imagePath,
       'createdAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    };
-
-    // Add image path (in production, you'd upload to Firebase Storage first)
-    reportData['imagePath'] = imagePath;
-
-    await firestore.collection('reports').add(reportData);
+    });
   }
 
   Stream<List<GarbageReport>> garbageReportsStream() {
-    final firestore = _firestore;
-    if (firestore == null) {
-      return Stream.value([]);
-    }
-    return firestore
-        .collection('reports')
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .map(
-      (snapshot) {
-        return snapshot.docs
-            .map(
-              (doc) {
-                final data = doc.data();
-                final geoPoint = data['location'] as GeoPoint?;
-                return GarbageReport(
-                  id: doc.id,
-                  userId: data['userId'] as String? ?? '',
-                  location: geoPoint != null
-                      ? LatLng(geoPoint.latitude, geoPoint.longitude)
-                      : null,
-                  category: data['category'] as String?,
-                  description: data['description'] as String?,
-                  status: data['status'] as String? ?? ReportStatus.pending,
-                  createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-                  imagePath: data['imagePath'] as String?,
-                  feedback: data['feedback'] as Map<String, dynamic>?,
-                );
-              },
-            )
-            .where((report) => report.status != 'completed')
-            .toList();
-      },
-    );
+    return _firestore?.collection('reports').orderBy('createdAt', descending: true).snapshots().map((s) => s.docs.map((doc) {
+              final geo = doc.data()['location'] as GeoPoint?;
+              return GarbageReport(
+                id: doc.id,
+                userId: doc.data()['userId'] ?? '',
+                location: geo != null ? LatLng(geo.latitude, geo.longitude) : null,
+                category: doc.data()['category'],
+                status: doc.data()['status'] ?? ReportStatus.pending,
+                imagePath: doc.data()['imagePath'],
+                description: doc.data()['description'],
+                createdAt: (doc.data()['createdAt'] as Timestamp?)?.toDate(),
+                feedback: doc.data()['feedback'] as Map<String, dynamic>?,
+              );
+            }).toList()) ??
+        Stream.value([]);
   }
 
   Future<void> submitSpecialPickupRequest({
@@ -329,481 +300,234 @@ class FirebaseService {
     required String description,
     String? imagePath,
   }) async {
-    final firestore = _firestore;
-    if (firestore == null || !_initialized) {
-      throw _FirebaseNotConfiguredException();
-    }
     final uid = currentUser?.uid;
-    if (uid == null) {
-      throw Exception('User must be logged in to submit pickup requests');
+    if (uid == null) return;
+    String? imageUrl;
+    if (imagePath != null) {
+      imageUrl = await uploadImageAndGetUrl(localPath: imagePath, storageFolder: 'special_requests');
     }
-
-    // Create special pickup request document
-    final requestData = {
+    await _firestore?.collection('special_requests').add({
       'userId': uid,
       'pickupType': pickupType,
       'location': GeoPoint(location.latitude, location.longitude),
       'description': description,
       'status': ReportStatus.pending,
+      'imagePath': imageUrl ?? imagePath,
       'createdAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    };
-
-    // Add image path if provided (in production, you'd upload to Firebase Storage first)
-    if (imagePath != null) {
-      requestData['imagePath'] = imagePath;
-    }
-
-    await firestore.collection('special_requests').add(requestData);
+    });
   }
 
   Stream<List<SpecialPickupRequest>> specialPickupRequestsStream() {
-    final firestore = _firestore;
-    if (firestore == null) {
-      return Stream.value([]);
-    }
-    return firestore
-        .collection('special_requests')
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .map(
-      (snapshot) {
-        return snapshot.docs
-            .map(
-              (doc) {
-                final data = doc.data();
-                final geoPoint = data['location'] as GeoPoint?;
-                return SpecialPickupRequest(
-                  id: doc.id,
-                  userId: data['userId'] as String? ?? '',
-                  pickupType: data['pickupType'] as String? ?? '',
-                  location: geoPoint != null
-                      ? LatLng(geoPoint.latitude, geoPoint.longitude)
-                      : null,
-                  description: data['description'] as String? ?? '',
-                  status: data['status'] as String? ?? ReportStatus.pending,
-                  createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-                  imagePath: data['imagePath'] as String?,
-                  feedback: data['feedback'] as Map<String, dynamic>?,
-                );
-              },
-            )
-            .where((request) => 
-                request.status != 'completed' && request.status != 'cancelled')
-            .toList();
-      },
-    );
+    return _firestore?.collection('special_requests').orderBy('createdAt', descending: true).snapshots().map((s) => s.docs.map((doc) {
+              final geo = doc.data()['location'] as GeoPoint?;
+              return SpecialPickupRequest(
+                id: doc.id,
+                userId: doc.data()['userId'] ?? '',
+                pickupType: doc.data()['pickupType'] ?? 'General',
+                location: geo != null ? LatLng(geo.latitude, geo.longitude) : null,
+                description: doc.data()['description'] ?? '',
+                status: doc.data()['status'] ?? ReportStatus.pending,
+                imagePath: doc.data()['imagePath'],
+                createdAt: (doc.data()['createdAt'] as Timestamp?)?.toDate(),
+                feedback: doc.data()['feedback'] as Map<String, dynamic>?,
+              );
+            }).toList()) ??
+        Stream.value([]);
   }
 
   Stream<List<GarbageReport>> getUserGarbageReports() {
-    final firestore = _firestore;
-    if (firestore == null) {
-      return Stream.value([]);
-    }
     final uid = currentUser?.uid;
-    if (uid == null) {
-      return Stream.value([]);
-    }
-    // Query without orderBy to avoid composite index requirement
-    // We'll sort in memory instead
-    return firestore
-        .collection('reports')
+    if (uid == null) return Stream.value([]);
+    return _firestore?.collection('reports')
         .where('userId', isEqualTo: uid)
         .snapshots()
-        .map(
-      (snapshot) {
-        final reports = snapshot.docs.map(
-          (doc) {
-            final data = doc.data();
-            final geoPoint = data['location'] as GeoPoint?;
-            return GarbageReport(
-              id: doc.id,
-              userId: data['userId'] as String? ?? '',
-              location: geoPoint != null
-                  ? LatLng(geoPoint.latitude, geoPoint.longitude)
-                  : null,
-              category: data['category'] as String?,
-              description: data['description'] as String?,
-              status: data['status'] as String? ?? ReportStatus.pending,
-              createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-              imagePath: data['imagePath'] as String?,
-              feedback: data['feedback'] as Map<String, dynamic>?,
-            );
-          },
-        ).toList();
-        
-        // Sort by createdAt descending (newest first)
-        reports.sort((a, b) {
-          final aDate = a.createdAt ?? DateTime(0);
-          final bDate = b.createdAt ?? DateTime(0);
-          return bDate.compareTo(aDate);
-        });
-        
-        return reports;
-      },
-    );
+        .map((s) => s.docs.map((doc) {
+              final geo = doc.data()['location'] as GeoPoint?;
+              return GarbageReport(
+                id: doc.id,
+                userId: doc.data()['userId'] ?? '',
+                location: geo != null ? LatLng(geo.latitude, geo.longitude) : null,
+                category: doc.data()['category'],
+                status: doc.data()['status'] ?? ReportStatus.pending,
+                imagePath: doc.data()['imagePath'],
+                description: doc.data()['description'],
+                createdAt: (doc.data()['createdAt'] as Timestamp?)?.toDate(),
+                feedback: doc.data()['feedback'] as Map<String, dynamic>?,
+              );
+            }).toList()) ?? Stream.value([]);
   }
 
   Stream<List<SpecialPickupRequest>> getUserSpecialPickupRequests() {
-    final firestore = _firestore;
-    if (firestore == null) {
-      return Stream.value([]);
-    }
     final uid = currentUser?.uid;
-    if (uid == null) {
-      return Stream.value([]);
-    }
-    // Query without orderBy to avoid composite index requirement
-    // We'll sort in memory instead
-    return firestore
-        .collection('special_requests')
+    if (uid == null) return Stream.value([]);
+    return _firestore?.collection('special_requests')
         .where('userId', isEqualTo: uid)
         .snapshots()
-        .map(
-      (snapshot) {
-        final requests = snapshot.docs.map(
-          (doc) {
-            final data = doc.data();
-            final geoPoint = data['location'] as GeoPoint?;
-            return SpecialPickupRequest(
-              id: doc.id,
-              userId: data['userId'] as String? ?? '',
-              pickupType: data['pickupType'] as String? ?? '',
-              location: geoPoint != null
-                  ? LatLng(geoPoint.latitude, geoPoint.longitude)
-                  : null,
-              description: data['description'] as String? ?? '',
-              status: data['status'] as String? ?? ReportStatus.pending,
-              createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-              imagePath: data['imagePath'] as String?,
-              feedback: data['feedback'] as Map<String, dynamic>?,
-            );
-          },
-        ).toList();
-        
-        // Sort by createdAt descending (newest first)
-        requests.sort((a, b) {
-          final aDate = a.createdAt ?? DateTime(0);
-          final bDate = b.createdAt ?? DateTime(0);
-          return bDate.compareTo(aDate);
-        });
-        
-        return requests;
-      },
-    );
+        .map((s) => s.docs.map((doc) {
+              final geo = doc.data()['location'] as GeoPoint?;
+              return SpecialPickupRequest(
+                id: doc.id,
+                userId: doc.data()['userId'] ?? '',
+                pickupType: doc.data()['pickupType'] ?? 'General',
+                location: geo != null ? LatLng(geo.latitude, geo.longitude) : null,
+                description: doc.data()['description'] ?? '',
+                status: doc.data()['status'] ?? ReportStatus.pending,
+                imagePath: doc.data()['imagePath'],
+                createdAt: (doc.data()['createdAt'] as Timestamp?)?.toDate(),
+                feedback: doc.data()['feedback'] as Map<String, dynamic>?,
+              );
+            }).toList()) ?? Stream.value([]);
   }
 
   Future<void> submitFeedback({
     required String requestId,
-    required String requestType, // 'garbage_report' or 'special_pickup'
-    required int rating, // 1-5
+    required String requestType,
+    required int rating,
     required String comment,
   }) async {
-    final firestore = _firestore;
-    if (firestore == null || !_initialized) {
-      throw _FirebaseNotConfiguredException();
-    }
+    final collection = requestType == 'garbage_report' ? 'reports' : 'special_requests';
+    await _firestore?.collection(collection).doc(requestId).update({
+      'feedback': {
+        'rating': rating,
+        'comment': comment,
+        'submittedAt': FieldValue.serverTimestamp(),
+      }
+    });
+  }
+
+  Future<void> reportNonCollection(String requestId, String requestType) async {
+    final collection = requestType == 'garbage' ? 'reports' : 'special_requests';
+    await _firestore?.collection(collection).doc(requestId).update({
+      'isDelayed': true,
+      'delayedReportedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  // --- Shift Management ---
+  Future<void> startShift(LatLng loc) async {
+    final user = currentUser;
+    if (user == null) return;
+    await _firestore?.collection('shifts').add({
+      'driverId': user.uid,
+      'driverName': user.displayName ?? 'Driver',
+      'startTime': FieldValue.serverTimestamp(),
+      'status': ShiftStatus.active,
+      'tasksCompleted': 0,
+      'startLocation': GeoPoint(loc.latitude, loc.longitude),
+    });
+    await _firestore?.collection('users').doc(user.uid).update({'isActive': true});
+  }
+
+  Future<void> endShift(String id, LatLng loc) async {
+    await _firestore?.collection('shifts').doc(id).update({
+      'endTime': FieldValue.serverTimestamp(),
+      'status': ShiftStatus.completed,
+      'endLocation': GeoPoint(loc.latitude, loc.longitude),
+    });
+    await _firestore?.collection('users').doc(currentUser!.uid).update({'isActive': false});
+  }
+
+  Stream<ShiftModel?> currentShiftStream() {
     final uid = currentUser?.uid;
-    if (uid == null) {
-      throw Exception('User must be logged in to submit feedback');
-    }
+    if (uid == null) return Stream.value(null);
+    return _firestore
+            ?.collection('shifts')
+            .where('driverId', isEqualTo: uid)
+            .where('status', isEqualTo: ShiftStatus.active)
+            .limit(1)
+            .snapshots()
+            .map((s) => s.docs.isEmpty ? null : ShiftModel.fromFirestore(s.docs.first)) ??
+        Stream.value(null);
+  }
 
-    final feedbackData = {
-      'rating': rating,
-      'comment': comment,
-      'submittedAt': FieldValue.serverTimestamp(),
-      'userId': uid,
-    };
+  Stream<List<ShiftModel>> allShiftsStream() {
+    return _firestore?.collection('shifts').orderBy('startTime', descending: true).snapshots().map((s) => s.docs.map((d) => ShiftModel.fromFirestore(d)).toList()) ?? Stream.value([]);
+  }
 
-    final collection = requestType == 'garbage_report' 
-        ? 'reports' 
-        : 'special_requests';
+  Future<void> incrementShiftTaskCount(String id) async {
+    await _firestore?.collection('shifts').doc(id).update({'tasksCompleted': FieldValue.increment(1)});
+  }
 
-    await firestore.collection(collection).doc(requestId).update({
-      'feedback': feedbackData,
+  // --- Admin Dashboard Streams ---
+  Stream<List<AppUser>> usersStream() => _firestore?.collection('users').snapshots().map((s) => s.docs.map((d) => AppUser.fromFirestore(d)).toList()) ?? Stream.value([]);
+  Stream<List<AppUser>> driversStream() => _firestore?.collection('users').where('role', isEqualTo: 'driver').snapshots().map((s) => s.docs.map((d) => AppUser.fromFirestore(d)).toList()) ?? Stream.value([]);
+  Stream<List<GarbageReportModel>> allReportsStream() => _firestore?.collection('reports').orderBy('createdAt', descending: true).snapshots().map((s) => s.docs.map((d) => GarbageReportModel.fromFirestore(d)).toList()) ?? Stream.value([]);
+  Stream<List<SpecialRequestModel>> allSpecialRequestsStream() => _firestore?.collection('special_requests').orderBy('createdAt', descending: true).snapshots().map((s) => s.docs.map((d) => SpecialRequestModel.fromFirestore(d)).toList()) ?? Stream.value([]);
+
+  Future<void> assignDriverToReport({required String reportId, required String driverId}) async {
+    await _firestore?.collection('reports').doc(reportId).update({
+      'assignedDriverId': driverId,
+      'status': ReportStatus.inProgress,
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
-  /// Stream of all users for admin user management.
-  Stream<List<AppUser>> usersStream() {
-    final firestore = _firestore;
-    if (firestore == null) {
-      return Stream.value([]);
-    }
-    return firestore.collection('users').snapshots().map(
-      (snapshot) {
-        return snapshot.docs
-            .map((doc) => AppUser.fromFirestore(doc))
-            .toList();
-      },
-    );
+
+  Future<void> updateReportStatus({required String reportId, required String status}) async {
+    await _firestore?.collection('reports').doc(reportId).update({
+      'status': status,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
   }
 
-  /// Stream of all drivers (users with role == 'driver').
-  Stream<List<AppUser>> driversStream() {
-    final firestore = _firestore;
-    if (firestore == null) {
-      return Stream.value([]);
-    }
-    return firestore
-        .collection('users')
-        .where('role', isEqualTo: 'driver')
-        .snapshots()
-        .map(
-      (snapshot) {
-        return snapshot.docs
-            .map((doc) => AppUser.fromFirestore(doc))
-            .toList();
-      },
-    );
-  }
-
-  /// Stream of all reports for admin dashboard.
-  Stream<List<GarbageReportModel>> allReportsStream() {
-    final firestore = _firestore;
-    if (firestore == null) {
-      return Stream.value([]);
-    }
-    return firestore
-        .collection('reports')
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .map(
-      (snapshot) {
-        return snapshot.docs
-            .map((doc) => GarbageReportModel.fromFirestore(doc))
-            .toList();
-      },
-    );
-  }
-
-  /// Stream of all special requests for admin dashboard.
-  Stream<List<SpecialRequestModel>> allSpecialRequestsStream() {
-    final firestore = _firestore;
-    if (firestore == null) {
-      return Stream.value([]);
-    }
-    return firestore
-        .collection('special_requests')
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .map(
-      (snapshot) {
-        return snapshot.docs
-            .map((doc) => SpecialRequestModel.fromFirestore(doc))
-            .toList();
-      },
-    );
-  }
-
-  /// Assign a driver to a report.
-  Future<void> assignDriverToReport({
-    required String reportId,
-    required String driverId,
-  }) async {
-    final firestore = _firestore;
-    if (firestore == null || !_initialized) {
-      throw _FirebaseNotConfiguredException();
-    }
-    await firestore.collection('reports').doc(reportId).set(
-      {
-        'assignedDriverId': driverId,
-        'status': ReportStatus.inProgress,
-        'updatedAt': FieldValue.serverTimestamp(),
-      },
-      SetOptions(merge: true),
-    );
-
-    await _createNotification(
-      userId: driverId,
-      reportId: reportId,
-      type: 'task_assigned',
-      title: 'New assignment',
-      body: 'A new garbage report has been assigned to you.',
-    );
-  }
-
-  /// Update the status of a report, intended for both admin and driver flows.
-  Future<void> updateReportStatus({
-    required String reportId,
-    required String status,
-  }) async {
-    final firestore = _firestore;
-    if (firestore == null || !_initialized) {
-      throw _FirebaseNotConfiguredException();
-    }
-    await firestore.collection('reports').doc(reportId).set(
-      {
-        'status': status,
-        'updatedAt': FieldValue.serverTimestamp(),
-        if (status == ReportStatus.resolved)
-          'completedAt': FieldValue.serverTimestamp(),
-      },
-      SetOptions(merge: true),
-    );
-  }
-
-  /// Returns reports assigned to the current driver.
   Stream<List<GarbageReportModel>> driverAssignedReportsStream() {
-    final firestore = _firestore;
-    if (firestore == null) {
-      return Stream.value([]);
-    }
     final uid = currentUser?.uid;
-    if (uid == null) {
-      return Stream.value([]);
-    }
-    return firestore
-        .collection('reports')
-        .where('assignedDriverId', isEqualTo: uid)
-        .where('status', whereIn: [
-          ReportStatus.pending,
-          ReportStatus.inProgress,
-        ])
-        .snapshots()
-        .map(
-      (snapshot) {
-        return snapshot.docs
-            .map((doc) => GarbageReportModel.fromFirestore(doc))
-            .toList();
-      },
-    );
+    if (uid == null) return Stream.value([]);
+    return _firestore
+            ?.collection('reports')
+            .where('assignedDriverId', isEqualTo: uid)
+            .where('status', whereIn: [ReportStatus.pending, ReportStatus.inProgress])
+            .snapshots()
+            .map((s) => s.docs.map((d) => GarbageReportModel.fromFirestore(d)).toList()) ??
+        Stream.value([]);
   }
 
-  /// Marks a driver task as completed and emits a notification record
-  /// so that both citizen and admin can be notified.
-  Future<void> completeDriverTask({
-    required GarbageReportModel report,
-  }) async {
-    final firestore = _firestore;
-    if (firestore == null || !_initialized) {
-      throw _FirebaseNotConfiguredException();
+  Future<void> completeDriverTask({required GarbageReportModel report}) async {
+    await updateReportStatus(reportId: report.id, status: ReportStatus.resolved);
+    final shift = await _firestore?.collection('shifts').where('driverId', isEqualTo: currentUser?.uid).where('status', isEqualTo: ShiftStatus.active).limit(1).get();
+    if (shift != null && shift.docs.isNotEmpty) {
+      await incrementShiftTaskCount(shift.docs.first.id);
     }
-
-    // Update report status and completion fields.
-    await firestore.collection('reports').doc(report.id).set(
-      {
-        'status': ReportStatus.resolved,
-        'completedAt': FieldValue.serverTimestamp(),
-        'completedBy': currentUser?.uid,
-        'updatedAt': FieldValue.serverTimestamp(),
-      },
-      SetOptions(merge: true),
-    );
-
-    // Write a notification stub for the citizen.
-    await notifyTaskCompleted(
-      userId: report.userId,
-      reportId: report.id,
-      // TODO(admin): Optionally set adminId for attribution.
-    );
   }
 
-  /// Stub for task completion notifications.
-  ///
-  /// For now, this writes a notification document that can later be
-  /// picked up by FCM or in-app notification systems.
-  Future<void> notifyTaskCompleted({
-    required String userId,
-    required String reportId,
-    String? adminId,
-  }) async {
-    await _createNotification(
-      userId: userId,
-      adminId: adminId,
-      reportId: reportId,
-      type: 'task_completed',
-      title: 'Task completed',
-      body: 'Your reported garbage cleanup has been marked as completed.',
-    );
-  }
-
-  Future<void> _createNotification({
-    required String userId,
-    String? reportId,
-    String? specialRequestId,
-    required String type,
-    required String title,
-    required String body,
-    String? adminId,
-  }) async {
-    final firestore = _firestore;
-    if (firestore == null || !_initialized) {
-      throw _FirebaseNotConfiguredException();
-    }
-    await firestore.collection('notifications').add({
+  Future<void> notifyTaskCompleted({required String userId, required String reportId, String? adminId}) async {
+    await _firestore?.collection('notifications').add({
       'userId': userId,
       'reportId': reportId,
-      'specialRequestId': specialRequestId,
-      'type': type,
-      'title': title,
-      'body': body,
-      'adminId': adminId,
+      'type': 'task_completed',
+      'title': 'Task completed',
+      'body': 'Your garbage cleanup is complete!',
       'createdAt': FieldValue.serverTimestamp(),
-      // TODO(push): Integrate with FCM to deliver real-time push notifications.
-    }..removeWhere((key, value) => value == null));
+    });
   }
 }
 
 class TruckLocation {
-  const TruckLocation({
-    required this.truckId,
-    this.position,
-    this.updatedAt,
-  });
-
+  const TruckLocation({required this.truckId, this.position, this.updatedAt, this.driverName});
   final String truckId;
   final LatLng? position;
   final DateTime? updatedAt;
-
-  @override
-  String toString() => 'TruckLocation($truckId, $position, $updatedAt)';
+  final String? driverName;
 }
 
 class GarbageReport {
-  const GarbageReport({
-    required this.id,
-    required this.userId,
-    this.location,
-    this.category,
-    this.description,
-    this.status,
-    this.createdAt,
-    this.imagePath,
-    this.feedback,
-  });
-
+  const GarbageReport({required this.id, required this.userId, this.location, this.category, this.status, this.createdAt, this.imagePath, this.description, this.feedback});
   final String id;
   final String userId;
   final LatLng? location;
   final String? category;
-  final String? description;
   final String? status;
   final DateTime? createdAt;
   final String? imagePath;
+  final String? description;
   final Map<String, dynamic>? feedback;
 
   bool get hasFeedback => feedback != null;
   int? get rating => feedback?['rating'] as int?;
   String? get feedbackComment => feedback?['comment'] as String?;
-
-  @override
-  String toString() => 'GarbageReport($id, $location, $status)';
 }
 
 class SpecialPickupRequest {
-  const SpecialPickupRequest({
-    required this.id,
-    required this.userId,
-    required this.pickupType,
-    this.location,
-    required this.description,
-    this.status,
-    this.createdAt,
-    this.imagePath,
-    this.feedback,
-  });
-
+  const SpecialPickupRequest({required this.id, required this.userId, required this.pickupType, this.location, required this.description, this.status, this.createdAt, this.imagePath, this.feedback});
   final String id;
   final String userId;
   final String pickupType;
@@ -817,23 +541,6 @@ class SpecialPickupRequest {
   bool get hasFeedback => feedback != null;
   int? get rating => feedback?['rating'] as int?;
   String? get feedbackComment => feedback?['comment'] as String?;
-
-  @override
-  String toString() => 'SpecialPickupRequest($id, $pickupType, $location, $status)';
 }
 
-class _FirebaseNotConfiguredException implements Exception {
-  @override
-  String toString() {
-    return '''Firebase is not configured. 
-
-To set up Firebase:
-1. Install FlutterFire CLI: dart pub global activate flutterfire_cli
-2. Run: flutterfire configure
-3. Select your Firebase project or create a new one
-4. Restart the app
-
-For now, the app is running in demo mode without authentication.''';
-  }
-}
-
+class _FirebaseNotConfiguredException implements Exception {}

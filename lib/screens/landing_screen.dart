@@ -9,7 +9,7 @@ import '../widgets/how_it_works_carousel.dart';
 import '../widgets/primary_button.dart';
 import 'login_screen.dart';
 import 'register_screen.dart';
-import 'home_screen.dart';
+import 'citizen_shell_screen.dart';
 
 // TODO: Ensure the user’s image files are copied into assets/images/... with the correct filenames.
 
@@ -220,7 +220,7 @@ class _LandingScreenState extends State<LandingScreen> {
                           TextButton(
                             onPressed: () {
                               Navigator.of(context).pushReplacementNamed(
-                                HomeScreen.routeName,
+                                CitizenShellScreen.routeName,
                               );
                             },
                             child: Text(

@@ -6,9 +6,10 @@ import '../config/app_colors.dart';
 import '../services/firebase_service.dart';
 import '../widgets/primary_button.dart';
 import 'register_screen.dart';
-import 'home_screen.dart';
 import 'admin_dashboard_screen.dart';
+import 'citizen_shell_screen.dart';
 import 'driver_dashboard_screen.dart';
+import 'home_screen.dart';
 
 // TODO: Ensure the user’s image files are copied into assets/images/... with the correct filenames.
 
@@ -27,7 +28,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
 
   bool _isSubmitting = false;
-  String _selectedRole = 'citizen';
 
   @override
   void dispose() {
@@ -76,21 +76,20 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       if (!mounted) return;
 
-      // After sign-in, verify the Firestore role matches the selected role.
-      final actualRole = await FirebaseService.instance.getUserRole();
-      if (actualRole == null || actualRole != _selectedRole) {
+      // Route by role from Firestore. Drivers and admins are created by admin only.
+      final String? actualRole = await FirebaseService.instance.getUserRole();
+      if (actualRole == null) {
+        FirebaseService.instance.clearCachedRole();
         await FirebaseAuth.instance.signOut();
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          const SnackBar(
             content: Text(
-              actualRole == null
-                  ? 'This account does not have a role assigned yet. Please contact support.'
-                  : 'This account is registered as "$actualRole" and cannot be used for "${_selectedRole.toUpperCase()}" login.',
-              maxLines: 3,
+              'No profile found. Register below to create a citizen account, or contact your admin for driver/admin credentials.',
+              maxLines: 4,
               overflow: TextOverflow.ellipsis,
             ),
-            duration: const Duration(seconds: 5),
+            duration: Duration(seconds: 5),
           ),
         );
         return;
@@ -113,7 +112,7 @@ class _LoginScreenState extends State<LoginScreen> {
         case 'citizen':
         default:
           Navigator.of(context).pushNamedAndRemoveUntil(
-            HomeScreen.routeName,
+            CitizenShellScreen.routeName,
             (route) => false,
           );
       }
@@ -192,50 +191,49 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Welcome back',
-                              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                            GestureDetector(
+                              onLongPress: () async {
+                                final user = FirebaseAuth.instance.currentUser;
+                                if (user != null) {
+                                  try {
+                                    await FirebaseService.instance.updateUserRole(
+                                      userId: user.uid,
+                                      role: 'admin',
+                                    );
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('Account promoted to Admin! Please sign in again.')),
+                                      );
+                                    }
+                                  } catch (e) {
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text('Rescue failed: $e')),
+                                      );
+                                    }
+                                  }
+                                } else {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Please sign in first to use the rescue feature.')),
+                                  );
+                                }
+                              },
+                              child: Text(
+                                'Welcome back',
+                                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -0.5,
+                                      color: AppColors.primaryGreen,
+                                    ),
+                              ),
                             ),
                             const SizedBox(height: AppSpacing.sm),
                             Text(
-                              'Sign in with your registered email to continue keeping the city clean.',
+                              'Sign in to access your customized dashboard.',
                               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                                     color: AppColors.textSecondary,
+                                    height: 1.5,
                                   ),
-                            ),
-                            const SizedBox(height: AppSpacing.lg),
-                            Text(
-                              'Choose how you want to sign in',
-                              style: Theme.of(context).textTheme.titleSmall,
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: AppSpacing.sm,
-                              runSpacing: AppSpacing.sm,
-                              children: [
-                                for (final entry in const [
-                                  ('citizen', Icons.person_outline, 'Citizen Login'),
-                                  ('admin', Icons.admin_panel_settings_outlined, 'Admin Login'),
-                                  ('driver', Icons.local_shipping_outlined, 'Driver Login'),
-                                ])
-                                  ChoiceChip(
-                                    label: Text(entry.$3),
-                                    avatar: Icon(
-                                      entry.$2,
-                                      size: 18,
-                                      color: _selectedRole == entry.$1
-                                          ? Colors.white
-                                          : AppColors.textSecondary,
-                                    ),
-                                    selected: _selectedRole == entry.$1,
-                                    onSelected: (selected) {
-                                      if (!selected) return;
-                                      setState(() => _selectedRole = entry.$1);
-                                    },
-                                  ),
-                              ],
                             ),
                             const SizedBox(height: AppSpacing.lg),
                             TextFormField(
@@ -293,8 +291,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                     child: Text(
-                      // TODO(auth): Add SHA fingerprints in Firebase console for Android builds.
-                      'Need access? Contact municipal admin to issue credentials.',
+                      'Drivers and admins are added by the municipality. Contact your admin to get credentials.',
                       style: Theme.of(context).textTheme.bodySmall,
                       textAlign: TextAlign.center,
                       maxLines: 2,

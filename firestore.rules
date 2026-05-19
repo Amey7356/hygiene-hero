@@ -1,0 +1,73 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function currentRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isAdmin() {
+      return signedIn() && currentRole() == 'admin';
+    }
+
+    function isDriver() {
+      return signedIn() && currentRole() == 'driver';
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isAdmin() || isDriver());
+      allow create: if signedIn() && request.auth.uid == userId;
+      allow update: if signedIn() && (request.auth.uid == userId || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    match /reports/{reportId} {
+      allow create: if signedIn();
+      allow read: if signedIn() && (
+        resource.data.citizenId == request.auth.uid ||
+        resource.data.driverId == request.auth.uid ||
+        isAdmin()
+      );
+      allow update: if signedIn() && (
+        isAdmin() ||
+        (isDriver() && resource.data.driverId == request.auth.uid) ||
+        (resource.data.citizenId == request.auth.uid && resource.data.status == 'reported')
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow read, update: if signedIn() && resource.data.userId == request.auth.uid;
+      allow create, delete: if isAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false; // Cloud Functions only
+    }
+
+    match /rewards/{rewardId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /driver_attendance/{attendanceId} {
+      allow read: if isAdmin() || (isDriver() && resource.data.driverId == request.auth.uid);
+      allow create: if isDriver() && request.resource.data.driverId == request.auth.uid;
+      allow update: if isAdmin() || (isDriver() && resource.data.driverId == request.auth.uid);
+    }
+
+    match /ward_scores/{wardId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /analytics_cache/{cacheId} {
+      allow read: if isAdmin();
+      allow write: if false; // Cloud Functions only
+    }
+  }
+}

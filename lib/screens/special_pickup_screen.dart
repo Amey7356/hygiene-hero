@@ -12,6 +12,7 @@ import '../widgets/primary_button.dart';
 import '../services/location_service.dart';
 import '../services/firebase_service.dart';
 import 'location_picker_screen.dart';
+import 'login_screen.dart';
 
 // TODO: Ensure the user’s image/GIF files exist at the referenced paths in assets/images/... before shipping.
 
@@ -210,6 +211,17 @@ class _SpecialPickupScreenState extends State<SpecialPickupScreen> {
 
   Future<void> _submitRequest() async {
     if (!_formKey.currentState!.validate()) return;
+    if (FirebaseService.instance.currentUser == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please sign in to submit a special pickup request'),
+          duration: Duration(seconds: 3),
+        ),
+      );
+      if (!mounted) return;
+      Navigator.of(context).pushNamed(LoginScreen.routeName);
+      return;
+    }
     if (_selectedPickupType == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -244,13 +256,54 @@ class _SpecialPickupScreenState extends State<SpecialPickupScreen> {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
       
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Special pickup request submitted successfully!'),
-          duration: Duration(seconds: 3),
+      // Show success dialog
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: AppColors.accentBlue.withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.cleaning_services_rounded, color: AppColors.accentBlue, size: 64),
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                'Request Received!',
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 22, letterSpacing: -0.5),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Your special pickup request has been logged. We will schedule a truck for your location shortly.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.textSecondary, height: 1.5),
+              ),
+              const SizedBox(height: 32),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.accentBlue,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  ),
+                  child: const Text('Understood'),
+                ),
+              ),
+            ],
+          ),
         ),
       );
-      Navigator.pop(context);
+
+      if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
@@ -592,13 +645,16 @@ class _SpecialPickupScreenState extends State<SpecialPickupScreen> {
               ),
               const SizedBox(height: AppSpacing.xxl),
               
-              // Submit button
-                PrimaryButton(
+              // Submit button - full width, responsive
+              SizedBox(
+                width: double.infinity,
+                child: PrimaryButton(
                   label: 'Submit Request',
                   icon: Icons.send_rounded,
                   isLoading: _isSubmitting,
                   onPressed: _submitRequest,
                 ),
+              ),
                 const SizedBox(height: AppSpacing.lg),
               ],
             ),

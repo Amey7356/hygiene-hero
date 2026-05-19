@@ -9,8 +9,6 @@ import '../config/app_colors.dart';
 import '../config/app_sizes.dart';
 import '../config/dimens.dart';
 
-// TODO: Ensure the referenced Lottie/video assets exist under assets/animations/ and assets/videos/.
-
 /// Animated hero widget that displays Lottie animation or video fallback.
 /// 
 /// Features:
@@ -50,9 +48,7 @@ class _AnimatedHeroState extends State<AnimatedHero> {
   }
 
   Future<void> _initializeAnimation() async {
-    // Check device memory (simplified check)
-    // TODO(performance): Implement actual device memory check if needed
-    final shouldUseHeavyAnimation = true; // Default to true
+    final shouldUseHeavyAnimation = true;
 
     if (!shouldUseHeavyAnimation) {
       // Low memory device - skip to static fallback
@@ -87,8 +83,6 @@ class _AnimatedHeroState extends State<AnimatedHero> {
     if (_videoController != null) return;
 
     try {
-      // TODO(assets): Replace with actual video file path
-      // Video path: assets/videos/recycle_loop.mp4
       _videoController = VideoPlayerController.asset('assets/videos/recycle_loop.mp4');
       await _videoController!.initialize();
       
@@ -104,7 +98,6 @@ class _AnimatedHeroState extends State<AnimatedHero> {
       }
     } catch (e) {
       debugPrint('Video initialization failed: $e');
-      debugPrint('TODO: Add actual video file to assets/videos/recycle_loop.mp4');
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -208,11 +201,6 @@ class _AnimatedHeroState extends State<AnimatedHero> {
   }
 
   Widget _buildLottieAnimation() {
-    // Try to load Lottie animation
-    // TODO(assets): Replace placeholder with actual Lottie JSON file
-    // Source: LottieFiles (https://lottiefiles.com) - search "recycling", "environment"
-    // License: Ensure commercial use license
-    // File: assets/animations/recycle_hero.json
     return Lottie.asset(
       'assets/animations/recycle_hero.json',
       fit: BoxFit.contain,
@@ -227,7 +215,6 @@ class _AnimatedHeroState extends State<AnimatedHero> {
       },
       errorBuilder: (context, error, stackTrace) {
         debugPrint('Lottie animation not available: $error');
-        debugPrint('TODO: Add actual Lottie JSON file to assets/animations/recycle_hero.json');
         if (mounted) {
           setState(() {
             _hasError = true;
@@ -312,7 +299,7 @@ class _AnimatedHeroState extends State<AnimatedHero> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             child: Text(
-              'TODO: Add Lottie animation or video file',
+              'Recycle Hero',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: AppColors.textMuted,
                     fontStyle: FontStyle.italic,

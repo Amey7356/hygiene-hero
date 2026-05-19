@@ -28,7 +28,6 @@ class DefaultFirebaseOptions {
       case TargetPlatform.android:
         return android;
       case TargetPlatform.iOS:
-        // TODO(firebase): Add iOS Firebase options here.
         return ios;
       default:
         throw UnsupportedError(
@@ -54,6 +53,8 @@ class DefaultFirebaseOptions {
     iosBundleId: 'com.example.hygieneHero',
   );
 }
+
+
 
 
 

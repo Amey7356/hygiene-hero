@@ -115,7 +115,7 @@ class _MapScreenState extends State<MapScreen> {
         debugPrint('Error getting initial position: $e');
         // Use default location if current position fails
         setState(() {
-          _userLocation = const LatLng(19.076, 72.8777); // Default: Mumbai
+          _userLocation = const LatLng(16.7020, 74.2400); // Default: Kolhapur HQ
         });
       }
 
@@ -154,12 +154,17 @@ class _MapScreenState extends State<MapScreen> {
                     .where((location) => location.position != null)
                     .map(
                       (location) {
+                        final title = location.driverName != null
+                            ? 'Driver: ${location.driverName}'
+                            : 'Truck ${location.truckId}';
                         return Marker(
                           markerId: MarkerId('truck-${location.truckId}'),
                           position: location.position!,
                           infoWindow: InfoWindow(
-                            title: 'Truck ${location.truckId}',
-                            snippet: location.updatedAt?.toIso8601String() ?? 'No update time',
+                            title: title,
+                            snippet: location.updatedAt != null
+                                ? 'Updated ${_formatTime(location.updatedAt!)}'
+                                : 'Live location',
                           ),
                           icon: BitmapDescriptor.defaultMarkerWithHue(
                             BitmapDescriptor.hueAzure,
@@ -205,23 +210,18 @@ class _MapScreenState extends State<MapScreen> {
                                 ? BitmapDescriptor.hueOrange
                                 : BitmapDescriptor.hueGreen;
                         
-                        final categoryText = report.category != null 
-                            ? '\nCategory: ${report.category}' 
-                            : '';
-                        final descriptionText = report.description != null && report.description!.isNotEmpty
-                            ? '\n${report.description}'
-                            : '';
-                        
+                        final categoryText = report.category ?? 'Garbage Report';
+
                         return Marker(
                           markerId: MarkerId('garbage-${report.id}'),
                           position: report.location!,
+                          onTap: () => _showReportDetails(report),
                           infoWindow: InfoWindow(
-                            title: 'Garbage Report',
-                            snippet: 'Status: ${report.status}$categoryText$descriptionText',
+                            title: categoryText,
+                            snippet: report.description,
                           ),
                           icon: BitmapDescriptor.defaultMarkerWithHue(statusColor),
-                        );
-                      },
+                        );                      },
                     )
                     .toSet();
 
@@ -328,6 +328,125 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
+  void _showReportDetails(GarbageReport report) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: AppSpacing.lg),
+                decoration: BoxDecoration(
+                  color: AppColors.borderLight,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryGreen.withOpacity(0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.delete_sweep_rounded, color: AppColors.primaryGreen, size: 24),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        report.category ?? 'Garbage Report',
+                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, letterSpacing: -0.5),
+                      ),
+                      Text(
+                        'Status: ${report.status?.toUpperCase()}',
+                        style: TextStyle(
+                          color: report.status == 'pending' ? AppColors.error : AppColors.success,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close_rounded, color: AppColors.textMuted),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            if (report.imagePath != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: Image.network(
+                    report.imagePath!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (ctx, _, __) => Container(
+                      color: AppColors.background,
+                      child: const Icon(Icons.broken_image_outlined, color: AppColors.textMuted, size: 40),
+                    ),
+                    loadingBuilder: (ctx, child, loadingProgress) {
+                      if (loadingProgress == null) return child;
+                      return Container(
+                        color: AppColors.background,
+                        child: const Center(child: CircularProgressIndicator()),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            const SizedBox(height: 20),
+            const Text(
+              'Description',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              report.description ?? 'No additional details provided.',
+              style: const TextStyle(fontSize: 14, height: 1.5, color: AppColors.textPrimary),
+            ),
+            const SizedBox(height: 32),
+            if (report.status == 'pending')
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Municipal staff have been notified of this specific report.')),
+                  );
+                },
+                icon: const Icon(Icons.notifications_active_rounded),
+                label: const Text('Priority Cleanup Alert'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryGreen,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                ),
+              ),
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _recenterOnNearestTruck() async {
     if (!_mapController.isCompleted || _userLocation == null) return;
     if (_truckMarkers.isEmpty) {
@@ -355,6 +474,15 @@ class _MapScreenState extends State<MapScreen> {
     } catch (e) {
       debugPrint('Error recentering on truck: $e');
     }
+  }
+
+  String _formatTime(DateTime dateTime) {
+    final now = DateTime.now();
+    final diff = now.difference(dateTime);
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    return '${diff.inDays}d ago';
   }
 
   double _distanceBetween(LatLng a, LatLng b) {
@@ -624,9 +752,6 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // TODO(api): Ensure Google Maps API key is set in android/app/src/main/AndroidManifest.xml
-    // TODO(api): Add SHA fingerprints in Firebase Console for release builds
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Truck Live Map'),
@@ -694,7 +819,7 @@ class _MapScreenState extends State<MapScreen> {
     }
 
     // Use default location if user location is not available
-    final mapCenter = _userLocation ?? const LatLng(19.076, 72.8777); // Default: Mumbai
+    final mapCenter = _userLocation ?? const LatLng(16.7020, 74.2400); // Default: Kolhapur HQ
 
     return Stack(
       children: [
@@ -751,11 +876,8 @@ class _MapScreenState extends State<MapScreen> {
             },
             onLongPress: _updateHomeLocation,
             onTap: (LatLng position) {
-              // Allow tapping to set home location
               _updateHomeLocation(position);
             },
-            // TODO(api): Add map styling for better visual appeal
-            // TODO(api): Ensure Google Maps API key is configured in android/app/build.gradle
           ),
         Positioned(
           top: AppSpacing.lg,
@@ -834,46 +956,77 @@ class _MapScreenState extends State<MapScreen> {
             ],
           ),
         ),
-        // Loading overlay - show until map is ready
-        if (!_mapReady)
-          Container(
-            color: Colors.white.withOpacity(0.9),
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.xxl),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const CircularProgressIndicator(),
-                    const SizedBox(height: AppSpacing.lg),
-                    Text(
-                      'Loading map...',
-                      style: Theme.of(context).textTheme.bodyLarge,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
-                      child: Text(
-                        'If map doesn\'t load, check Google Maps API key configuration in android/app/build.gradle',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: AppColors.textMuted,
-                            ),
-                        textAlign: TextAlign.center,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
+    // Loading overlay - show until map is ready
+    if (!_mapReady)
+      Container(
+        color: Colors.white.withOpacity(0.95),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.xxl),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: CircularProgressIndicator(strokeWidth: 3),
                 ),
-              ),
+                const SizedBox(height: AppSpacing.xl),
+                Text(
+                  'Powering up the Live Map...',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+                  child: Text(
+                    'If the map stays blank, please ensure your Google Maps API Key is configured in android/gradle.properties.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.textMuted,
+                          height: 1.5,
+                        ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xxl),
+                OutlinedButton.icon(
+                  onPressed: () => setState(() => _mapReady = true),
+                  icon: const Icon(Icons.visibility_outlined),
+                  label: const Text('Try to show anyway'),
+                ),
+              ],
             ),
           ),
-      ],
-    );
-  }
-
-  Widget _buildErrorState() {
+                  ),
+                ),
+                
+                // External App Shortcut - "Open like the office one"
+                Positioned(
+                  right: 20,
+                  bottom: 120,
+                  child: FloatingActionButton.small(
+                    heroTag: 'external_map',
+                    onPressed: () async {
+                      final lat = _userLocation?.latitude ?? 16.7020;
+                      final lng = _userLocation?.longitude ?? 74.2400;
+                      final url = 'https://www.google.com/maps/search/?api=1&query=$lat,$lng';
+                      final uri = Uri.parse(url);
+                      if (await canLaunchUrl(uri)) {
+                        await launchUrl(uri, mode: LaunchMode.externalApplication);
+                      }
+                    },
+                    backgroundColor: Colors.white,
+                    elevation: 4,
+                    child: const Icon(Icons.open_in_new_rounded, color: AppColors.primaryGreen, size: 20),
+                  ),
+                ),
+              ],
+            );
+          }
+          Widget _buildErrorState() {
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.xxl),

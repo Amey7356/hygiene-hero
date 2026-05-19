@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.example.hygiene_hero">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -6,13 +7,13 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
-        android:label="hygiene_hero"
-        android:name="${applicationName}"
+        android:label="Hygiene Hero"
+        android:name="android.app.Application"
         android:icon="@mipmap/ic_launcher"
         android:hardwareAccelerated="true"
         android:largeHeap="true">
         <activity
-            android:name=".MainActivity"
+            android:name="com.example.hygiene_hero.MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity=""
@@ -40,8 +41,8 @@
             android:value="2" />
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="${MAPS_API_KEY}" />
-        <!-- TODO(api): Replace MAPS_API_KEY gradle placeholder with your Google Maps API key in android/app/build.gradle -->
+            android:value="AIzaSyCWVI5VynFylTgD8Xxqhy8k6XuJWKvUPak"/>
+        <!-- Set MAPS_API_KEY in android/gradle.properties or app/build.gradle.kts for Maps -->
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

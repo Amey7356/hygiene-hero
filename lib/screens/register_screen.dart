@@ -4,10 +4,10 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../config/app_colors.dart';
 import '../config/app_sizes.dart';
 import '../services/firebase_service.dart';
+import '../services/location_service.dart';
 import '../widgets/primary_button.dart';
-import 'home_screen.dart';
-import 'admin_dashboard_screen.dart';
-import 'driver_dashboard_screen.dart';
+import 'citizen_shell_screen.dart';
+import 'login_screen.dart';
 
 // TODO: Ensure the user’s image files are copied into assets/images/... with the correct filenames.
 
@@ -29,25 +29,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _confirmPasswordController = TextEditingController();
 
   bool _isSubmitting = false;
-  String _selectedRole = 'citizen';
-
-  final _roleOptions = const [
-    (
-      'citizen',
-      Icons.public,
-      'Report garbage, schedule pickups, and track municipal services.',
-    ),
-    (
-      'driver',
-      Icons.local_shipping_outlined,
-      'Complete assigned routes and update task status as a municipal driver.',
-    ),
-    (
-      'admin',
-      Icons.admin_panel_settings_outlined,
-      'Manage users, drivers, and requests with elevated access.',
-    ),
-  ];
 
   @override
   void dispose() {
@@ -93,18 +74,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     setState(() => _isSubmitting = true);
     try {
+      LatLng homeLocation = const LatLng(0, 0);
+      try {
+        final loc = const LocationService();
+        if (await loc.ensurePermission()) {
+          final pos = await loc.getCurrentPosition();
+          homeLocation = loc.positionToLatLng(pos);
+        }
+      } catch (_) { /* use default */ }
       await FirebaseService.instance.registerWithEmail(
         email: _emailController.text.trim(),
         password: _passwordController.text.trim(),
         displayName: _nameController.text.trim(),
         phone: _phoneController.text.trim(),
-        homeLocation: const LatLng(0, 0), // TODO(teams): Replace with captured home location during onboarding.
-        role: _selectedRole,
+        homeLocation: homeLocation,
+        role: 'citizen',
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Account created successfully.')),
-      );
       _navigateAfterRegister();
     } on Exception catch (error) {
       if (!mounted) return;
@@ -192,7 +178,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'Sign up with your email to submit reports and track pickups.',
+                              'Sign up as a resident to report garbage, track pickups, and contact the municipality.',
                               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                                     color: AppColors.textSecondary,
                                   ),
@@ -200,77 +186,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: AppSpacing.lg),
-                        Text(
-                          'Register as',
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        ..._roleOptions.map((role) {
-                          final selected = _selectedRole == role.$1;
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                            child: InkWell(
-                              onTap: () => setState(() => _selectedRole = role.$1),
-                              borderRadius: BorderRadius.circular(AppRadius.md),
-                              child: Container(
-                                padding: const EdgeInsets.all(AppSpacing.md),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(AppRadius.md),
-                                  border: Border.all(
-                                    color: selected ? AppColors.primaryGreen : AppColors.borderLight,
-                                    width: selected ? 2 : 1.3,
-                                  ),
-                                  color: selected
-                                      ? AppColors.primaryGreen.withOpacity(0.08)
-                                      : Colors.transparent,
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Icon(
-                                      role.$2,
-                                      color: selected ? AppColors.primaryGreen : AppColors.textMuted,
-                                    ),
-                                    const SizedBox(width: AppSpacing.md),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            role.$1.toUpperCase(),
-                                            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                                  fontWeight: FontWeight.w700,
-                                                  color: selected
-                                                      ? AppColors.primaryGreen
-                                                      : AppColors.textPrimary,
-                                                ),
-                                          ),
-                                          const SizedBox(height: AppSpacing.xs),
-                                          Text(
-                                            role.$3,
-                                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                                  color: AppColors.textSecondary,
-                                                ),
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    if (selected)
-                                      Icon(
-                                        Icons.check_circle,
-                                        color: AppColors.primaryGreen,
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          );
-                        }),
-                        const SizedBox(height: AppSpacing.lg),
                             TextFormField(
                               controller: _nameController,
                               decoration: const InputDecoration(labelText: 'Full name'),
@@ -333,11 +248,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               },
                             ),
                             const SizedBox(height: AppSpacing.lg),
-                            PrimaryButton(
-                              label: 'Create account',
-                              icon: Icons.person_add_alt_1_rounded,
-                              isLoading: _isSubmitting,
-                              onPressed: _handleRegister,
+                            SizedBox(
+                              width: double.infinity,
+                              child: PrimaryButton(
+                                label: 'Create account',
+                                icon: Icons.person_add_alt_1_rounded,
+                                isLoading: _isSubmitting,
+                                onPressed: _handleRegister,
+                              ),
                             ),
                           ],
                         ),
@@ -348,7 +266,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
                     child: Text(
-                      // TODO(ml): Add instructions for placing TFLite model under assets/tflite when AI features go live.
                       'By signing up, you agree to allow Hygiene Hero to contact you about pickup schedules.',
                       style: Theme.of(context).textTheme.bodySmall,
                       textAlign: TextAlign.center,
@@ -358,7 +275,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   Text(
-                    'Choose the appropriate role. Driver/Admin access is only for authorised municipal staff.',
+                    'Drivers and admins are added by the municipality. Need access? Contact your admin.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: AppColors.textSecondary,
                         ),
@@ -374,24 +291,26 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   void _navigateAfterRegister() {
-    switch (_selectedRole) {
-      case 'admin':
-        Navigator.of(context).pushNamedAndRemoveUntil(
-          AdminDashboardScreen.routeName,
-          (route) => false,
-        );
-        break;
-      case 'driver':
-        Navigator.of(context).pushNamedAndRemoveUntil(
-          DriverDashboardScreen.routeName,
-          (route) => false,
-        );
-        break;
-      default:
-        Navigator.of(context).pushNamedAndRemoveUntil(
-          HomeScreen.routeName,
-          (route) => false,
-        );
-    }
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.xl)),
+        title: const Text('Account Created!'),
+        content: const Text('Your Hygiene Hero account has been successfully created. Click OK to sign in and get started.'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(ctx).pop(); // Close dialog
+              Navigator.of(context).pushNamedAndRemoveUntil(
+                LoginScreen.routeName,
+                (route) => false,
+              );
+            },
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 }

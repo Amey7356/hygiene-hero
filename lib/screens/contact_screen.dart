@@ -3,6 +3,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../config/app_colors.dart';
 import '../config/app_sizes.dart';
+import 'privacy_policy_screen.dart';
+import 'terms_screen.dart';
 
 class ContactScreen extends StatelessWidget {
   const ContactScreen({super.key});
@@ -64,34 +66,42 @@ class ContactScreen extends StatelessWidget {
           _buildContactOption(
             context,
             icon: Icons.phone,
-            title: 'Emergency Hotline',
-            subtitle: '24/7 waste management support',
-            value: '+1-800-WASTE',
-            onTap: () => _makePhoneCall('+1800927837'),
+            title: 'Main Office',
+            subtitle: 'Municipal Corporation HQ',
+            value: '0231-2540291',
+            onTap: () => _makePhoneCall('02312540291'),
+          ),
+          _buildContactOption(
+            context,
+            icon: Icons.emergency_share_rounded,
+            title: 'Disaster Mgmt / Control Room',
+            subtitle: 'Emergency & 24/7 support',
+            value: '0231-2537221 / 8956412103',
+            onTap: () => _makePhoneCall('02312537221'),
           ),
           _buildContactOption(
             context,
             icon: Icons.email,
             title: 'Email Support',
-            subtitle: 'Send us a detailed message',
-            value: 'support@hygienehero.gov',
-            onTap: () => _sendEmail('support@hygienehero.gov'),
+            subtitle: 'Commissioner KMC',
+            value: 'commissionerkmc@rediffmail.com',
+            onTap: () => _sendEmail('commissionerkmc@rediffmail.com'),
           ),
           _buildContactOption(
             context,
             icon: Icons.location_on,
             title: 'Municipal Office',
-            subtitle: 'Visit us in person',
-            value: '123 Main Street, City Center',
-            onTap: () => _openMaps('123 Main Street, City Center'),
+            subtitle: 'Visit us in Kolhapur',
+            value: 'Police Head Quarters, Kolhapur, Maharashtra 416003',
+            onTap: () => _openMaps('P6FX+69M, Police Head Quarters, Kolhapur, Maharashtra 416003'),
           ),
           _buildContactOption(
             context,
             icon: Icons.web,
             title: 'Website',
-            subtitle: 'Visit our official website',
-            value: 'www.hygienehero.gov',
-            onTap: () => _openUrl('https://www.hygienehero.gov'),
+            subtitle: 'Kolhapur Municipal Corporation',
+            value: 'www.kolhapurcorporation.gov.in',
+            onTap: () => _openUrl('https://www.kolhapurcorporation.gov.in'),
           ),
           const SizedBox(height: AppSpacing.lg),
           // Office hours
@@ -128,6 +138,21 @@ class ContactScreen extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pushNamed(PrivacyPolicyScreen.routeName),
+                child: const Text('Privacy Policy'),
+              ),
+              Text(' • ', style: TextStyle(color: AppColors.textSecondary)),
+              TextButton(
+                onPressed: () => Navigator.of(context).pushNamed(TermsScreen.routeName),
+                child: const Text('Terms of Service'),
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.lg),
         ],
